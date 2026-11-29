@@ -97,8 +97,8 @@ button{cursor:pointer}
 .btn.red{background:var(--red)}
 .btn.wide{width:100%}
 .fab{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:max(16px,calc(50% - 264px));width:58px;height:58px;border-radius:18px;border:none;background:var(--amber);color:#fff;font-size:2rem;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.18);z-index:6}
-.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
-.tabs button{border:none;background:none;padding:10px 2px 12px;color:var(--muted);font-size:.82rem;min-height:60px;display:flex;flex-direction:column;align-items:center;gap:5px}
+.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+.tabs button{border:none;background:none;padding:10px 2px 12px;color:var(--muted);font-size:.76rem;min-height:60px;display:flex;flex-direction:column;align-items:center;gap:5px}
 .tabs svg{width:22px;height:22px}
 .tabs button.on{color:var(--navy);font-weight:600}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .tabs button.on{color:#FFE29A}}
@@ -157,12 +157,14 @@ const CATS={
   in_other:{n:"Other income",t:"in",c:"#5CC79A"},
   debtpay:{n:"Debt payment",t:"debt",c:"#13294B"},
   save:{n:"Savings",t:"save",c:"#1F7A8C"},
-  jamiya:{n:"Gameya",t:"save",c:"#2D6A8F"},
+  jamiya:{n:"Gameya payment",t:"debt",c:"#2D6A8F"},
+  invest:{n:"Investment",t:"save",c:"#6B4FA0"},
   own:{n:"Between my accounts",t:"skip",c:"#B0B6C2"}
 };
 const OUT=Object.keys(CATS).filter(k=>CATS[k].t==="out");
-const PICK_OUT=OUT.filter(k=>k!=="uncat"),PICK_IN=["salary","sessions","in_other"],PICK_MONEY=["debtpay","save","jamiya","own"];
+const PICK_OUT=OUT.filter(k=>k!=="uncat"),PICK_IN=["salary","sessions","in_other"],PICK_MONEY=["debtpay","jamiya","save","invest","own"];
 const RULES=[
+  [/thndr|thunder|ثندر/,"invest"],
   [/animal|puppy|\bvet|petsy|happet|بيطر|قطط|قطة/,"pets"],
   [/pharm|ezaby|zomor|fouad|seif|صيدل|دوا|hospital|clinic|\blab\b|^dr\b[\s\S]*\bp$/,"health"],
   [/claude|google|netflix|spotify|shahid|osn|anghami|apple|yango|watch ?it|disney|icloud/,"subs"],
@@ -175,12 +177,13 @@ const RULES=[
 const LS="mizaniyati-v2";
 const NATIVE=!!(window.Android&&window.Android.readSms);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const GOALS0=()=>[{id:"g-em",name:"Emergency fund",target:20000,have:0,by:""},{id:"g-lap",name:"Laptop",target:0,have:0,by:""},{id:"g-car",name:"Car",target:0,have:0,by:""},{id:"g-flat",name:"Apartment",target:0,have:0,by:""}];
 function defaults(){return{v:2,
   settings:{income:24000,emTarget:20000,saveTarget:0,lastBackup:""},
   recurring:[
     {id:"r-sal",name:"Salary",cat:"salary",amt:24000},
     {id:"r-rent",name:"Rent",cat:"rent",amt:4500},
-    {id:"r-jam",name:"Gameya",cat:"jamiya",amt:5000,end:"2027-06"},
+    {id:"r-jam",name:"Gameya (already received)",cat:"jamiya",amt:5000,end:"2027-06"},
     {id:"r-cus",name:"Phone customs installment",cat:"inst",amt:5691,end:"2027-04"},
     {id:"r-cats",name:"Cat food & litter",cat:"pets",amt:1450},
     {id:"r-street",name:"Street cats food",cat:"pets",amt:280},
@@ -190,10 +193,16 @@ function defaults(){return{v:2,
     {id:"r-cl",name:"Claude subscription",cat:"subs",amt:1000},
     {id:"r-don",name:"Charity (Nanny)",cat:"family",amt:100}],
   allow:{food:700,grocery:1660,transport:550,health:150,personal:150,other:100,family:0,pets:0,bills:0,subs:0,rent:0,inst:0},
-  debts:[{id:"cib",name:"Credit card (CIB)",base:38500,baseDate:"2026-11-29",rate:0}],
+  debts:[{id:"cib",name:"Credit card (CIB)",base:38500,baseDate:"2026-11-29",rate:0},{id:"gam",name:"Gameya (received)",base:35000,baseDate:"2026-11-29",rate:0,fixed:1}],
+  goals:GOALS0(),invest:[{id:"i-thndr",name:"Thndr",value:0,upd:""}],nw:{},
   tx:[],learn:{}}}
 let showAll=false,S,cur=NOWMK,tab="home",filt="all",q="",sheet=null,toastT=null;
-function load(){try{const r=JSON.parse(localStorage.getItem(LS));if(r&&r.v===2){const d=defaults();return Object.assign(d,r,{settings:Object.assign(d.settings,r.settings||{}),allow:Object.assign(d.allow,r.allow||{})})}}catch(e){}return defaults()}
+function load(){try{const r=JSON.parse(localStorage.getItem(LS));if(r&&r.v===2){const d=defaults();const o=Object.assign(d,r,{settings:Object.assign(d.settings,r.settings||{}),allow:Object.assign(d.allow,r.allow||{})});
+    if(!r.goals){o.goals=GOALS0();const e=o.goals[0];e.target=+o.settings.emTarget||20000}
+    if(!r.invest)o.invest=[{id:"i-thndr",name:"Thndr",value:0,upd:""}];if(!r.nw)o.nw={};
+    if(!o.debts.some(x=>x.id==="gam"))o.debts.push({id:"gam",name:"Gameya (received)",base:35000,baseDate:TODAY,rate:0,fixed:1});
+    for(const x of o.recurring)if(x.id==="r-jam"&&x.name==="Gameya")x.name="Gameya (already received)";
+    return o}}catch(e){}return defaults()}
 function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){toast("Couldn't save on this device")}}
 
 /* ================= helpers ================= */
@@ -211,32 +220,47 @@ const norm=s=>String(s||"").toLowerCase().replace(/\s+pos$/,"").replace(/\s+/g,"
 function guess(note){const n=norm(note);if(S.learn[n])return S.learn[n];for(const[re,c]of RULES)if(re.test(n))return c;return"uncat"}
 
 function sums(mk){
-  const o={inc:0,out:0,debt:0,save:0,jam:0,card:0,by:{},uncat:0,food:0,n:0};
+  const o={inc:0,out:0,debt:0,save:0,jam:0,inv:0,card:0,by:{},uncat:0,food:0,n:0};
   for(const t of ofM(mk)){const c=CATS[t.cat];if(!c)continue;o.n++;
     if(c.t==="in")o.inc+=t.amt;
     else if(c.t==="out"){o.out+=t.amt;o.by[t.cat]=(o.by[t.cat]||0)+t.amt;if(t.card)o.card+=t.amt;if(t.cat==="uncat")o.uncat++;if(t.cat==="food"&&t.amt>0)o.food++}
-    else if(c.t==="debt")o.debt+=t.amt;
-    else if(c.t==="save"){if(t.cat==="jamiya")o.jam+=t.amt;else o.save+=t.amt}}
+    else if(c.t==="debt"){o.debt+=t.amt;if(t.cat==="jamiya")o.jam+=t.amt}
+    else if(c.t==="save"){o.save+=t.amt;if(t.cat==="invest")o.inv+=t.amt}}
   return o}
 function limit(cat,mk){let s=+S.allow[cat]||0;for(const r of S.recurring)if(r.cat===cat&&recOn(r,mk))s+=+r.amt||0;return s}
 function plan(mk){
   const lim={};let L=0;for(const k of OUT){if(k==="uncat")continue;lim[k]=limit(k,mk);L+=lim[k]}
-  let fixedSave=0;for(const r of S.recurring)if(recOn(r,mk)&&CATS[r.cat]&&CATS[r.cat].t==="save")fixedSave+=+r.amt||0;
+  let fixedSave=0;for(const r of S.recurring)if(recOn(r,mk)&&CATS[r.cat]&&(CATS[r.cat].t==="save"||CATS[r.cat].t==="debt"))fixedSave+=+r.amt||0;
   const inc=+S.settings.income||0;const free=Math.max(0,inc-L-fixedSave);
   const debtNow=totalDebt();const toDebt=debtNow>0?free:0;const toSave=free-toDebt+(+S.settings.saveTarget||0)*0;
   return{lim,L,fixedSave,inc,free,toDebt,toSave}}
-function debtBal(d){let b=+d.base||0;for(const t of S.tx){if(t.ts<=d.baseDate)continue;if((t.debt||"cib")!==d.id&&!(d.id===S.debts[0].id&&!t.debt))continue;
+function debtBal(d){let b=+d.base||0;if(d.id==="gam"){for(const t of S.tx)if(t.ts>d.baseDate&&t.cat==="jamiya")b-=t.amt;return Math.max(0,b)}for(const t of S.tx){if(t.ts<=d.baseDate)continue;if((t.debt||"cib")!==d.id&&!(d.id===S.debts[0].id&&!t.debt))continue;
   if(t.card&&CATS[t.cat]&&CATS[t.cat].t==="out")b+=t.amt;else if(t.cat==="debtpay")b-=t.amt}return Math.max(0,b)}
 const totalDebt=()=>S.debts.reduce((a,d)=>a+debtBal(d),0);
 const savedTotal=()=>S.tx.reduce((a,t)=>a+(t.cat==="save"?t.amt:0),0);
 function project(){
-  let mk=NOWMK;const ds=S.debts.map(d=>({b:debtBal(d),r:(+d.rate||0)/100}));let tot=ds.reduce((a,d)=>a+d.b,0);if(tot<1)return{free:"now",int:0};
-  let paidNow=sums(mk).debt,interest=0;
+  let mk=NOWMK;const ds=S.debts.filter(d=>!d.fixed).map(d=>({b:debtBal(d),r:(+d.rate||0)/100}));let tot=ds.reduce((a,d)=>a+d.b,0);if(tot<1)return{free:"now",int:0};
+  let s0=sums(mk),paidNow=s0.debt-s0.jam,interest=0;
   for(let i=0;i<72;i++){const p=plan(mk);let pay=Math.max(0,p.free-(i===0?paidNow:0));
     if(i>0)for(const d of ds){const x=d.b*d.r;d.b+=x;interest+=x}
     for(const d of ds.slice().sort((a,b)=>b.r-a.r)){const k=Math.min(pay,d.b);d.b-=k;pay-=k}
     if(ds.reduce((a,d)=>a+d.b,0)<1)return{free:mk,int:interest};mk=addM(mk,1)}
   return{free:null,int:interest}}
+const mDiff=(a,b)=>{const[y1,m1]=a.split("-").map(Number),[y2,m2]=b.split("-").map(Number);return(y2-y1)*12+(m2-m1)};
+const goalsOn=()=>S.goals.filter(g=>+g.target>0);
+function wealth(){
+  let mk=NOWMK;const card=S.debts.filter(d=>!d.fixed).map(d=>({b:debtBal(d),r:(+d.rate||0)/100}));
+  const gs=goalsOn().map(g=>({id:g.id,left:Math.max(0,+g.target-(+g.have||0)),at:null}));for(const g of gs)if(g.left<1)g.at=NOWMK;
+  let debtFree=card.reduce((a,d)=>a+d.b,0)<1?NOWMK:null;const s0=sums(NOWMK);const changes=[];let prevFree=null;
+  for(let i=0;i<180;i++){const p=plan(mk);if(i<36&&prevFree!==null&&Math.abs(p.free-prevFree)>1)changes.push([mk,p.free]);prevFree=p.free;
+    let pay=Math.max(0,p.free-(i===0?s0.debt-s0.jam+s0.save:0));
+    if(i>0)for(const d of card)d.b+=d.b*d.r;
+    for(const d of card.slice().sort((a,b)=>b.r-a.r)){const k=Math.min(pay,d.b);d.b-=k;pay-=k}
+    if(!debtFree&&card.reduce((a,d)=>a+d.b,0)<1)debtFree=mk;
+    if(debtFree)for(const g of gs){if(g.at)continue;const k=Math.min(pay,g.left);g.left-=k;pay-=k;if(g.left<1){g.at=mk}}
+    if(debtFree&&gs.every(g=>g.at))break;mk=addM(mk,1)}
+  const at={};for(const g of gs)at[g.id]=g.at;return{debtFree,at,changes}}
+const assets=()=>S.goals.reduce((a,g)=>a+(+g.have||0),0)+S.invest.reduce((a,x)=>a+(+x.value||0),0);
 
 /* ================= SMS parsing ================= */
 const toNum=x=>+String(x).replace(/,/g,"");
@@ -300,7 +324,7 @@ function donut(by,total){
 
 function smsOn(){try{return NATIVE&&window.Android.hasSms()}catch(e){return false}}
 function vHome(){
-  const s=sums(cur),p=plan(cur),inc=s.inc,left=inc-s.out-s.debt-s.save-s.jam;
+  const s=sums(cur),p=plan(cur),inc=s.inc,left=inc-s.out-s.debt-s.save;
   const spentPct=inc>0?Math.min(100,(s.out/inc)*100):0;
   const recs=S.recurring.filter(r=>recOn(r,cur));const done=r=>S.tx.some(t=>t.rec===r.id+"|"+cur);
   const pending=recs.filter(r=>!done(r));
@@ -320,10 +344,50 @@ function vHome(){
     ${pending.slice(0,showAll?99:3).map(r=>`<div class="row"><button class="chk" data-rec="${r.id}" aria-label="Mark as paid"></button><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${CATS[r.cat].t==="in"?"Income":CATS[r.cat].n}</div></div><span class="amt num ${CATS[r.cat].t==="in"?"pos":""}">${egp(r.amt)}</span></div>`).join("")}
     ${pending.length>3?`<button class="btn ghost wide" style="margin-top:8px" data-a="more">${showAll?"Show less":"Show all ("+pending.length+")"}</button>`:""}</div>`:""}
   <div class="card"><h2>Where it went <small>${egp(s.out)}</small></h2>${donut(s.by,s.out)}</div>
-  <div class="card"><h2>Your goals</h2>
-    <div class="row"><div class="main"><div class="t">Debt</div><div class="s">${debt<1?"Debt-free":pr.free?"Debt-free by "+label(pr.free)+(pr.int>0?" · ~"+egp(pr.int)+" interest":""):"Your surplus can't clear the debt"}</div></div><span class="amt num ${debt>0?"neg":"pos"}">${egp(debt)}</span></div>
-    <div class="row"><div class="main"><div class="t">Savings</div><div class="bar"><i style="width:${em?Math.min(100,sv/em*100):0}%"></i></div><div class="s">${debt>0?"After the debt, all surplus goes here":"Target "+egp(em)}</div></div><span class="amt num">${egp(sv)}</span></div>
+  <div class="card"><h2>Debts & goals <small>${egp(debt)} left</small></h2>
+    ${S.debts.map(d=>{const b=debtBal(d);return`<div class="row"><div class="main"><div class="t">${esc(d.name)}</div><div class="s">${b<1?"Paid off":d.fixed?"Fixed payments until "+label((S.recurring.find(r=>r.cat==="jamiya")||{}).end||NOWMK):pr.free?"Debt-free by "+label(pr.free)+(pr.int>0?" · ~"+egp(pr.int)+" interest":""):"Your surplus can't clear it"}</div></div><span class="amt num ${b>0?"neg":"pos"}">${egp(b)}</span></div>`}).join("")}
+    <button class="row" data-tab="goals" style="width:100%;background:none;border-left:none;border-right:none;border-bottom:none;text-align:start;font:inherit;color:inherit"><div class="main"><div class="t">Net worth</div><div class="s">Savings + investments − debts · see Goals</div></div><span class="amt num ${assets()-debt<0?"neg":"pos"}">${egp(assets()-debt)}</span></button>
   </div>`}
+
+function vGoals(){
+  const debt=totalDebt(),as=assets(),nw=as-debt,w=wealth(),p=plan(NOWMK),inc=p.inc||1;
+  if(S.nw[NOWMK]!==Math.round(nw)){S.nw[NOWMK]=Math.round(nw);save()}
+  let needs=0,daily=0;for(const k in p.lim){if(CATS[k].d)daily+=p.lim[k];else needs+=p.lim[k]}
+  const fut=p.fixedSave+p.free,pc=x=>Math.max(0,Math.round(x/inc*100));
+  const hist=Object.keys(S.nw).sort().slice(-6),hv=hist.map(k=>S.nw[k]),hm=Math.max(1,...hv.map(Math.abs));
+  const cardDebt=S.debts.filter(d=>!d.fixed).reduce((a,d)=>a+debtBal(d),0);
+  const gRow=g=>{const t=+g.target||0,h=+g.have||0,at=w.at[g.id];let sub;
+    if(!t)sub=`<span class="neg">Tap to set amount and date</span>`;
+    else if(h>=t)sub=`<span class="pos">Reached ✓</span>`;
+    else{const need=g.by&&mDiff(NOWMK,g.by)>0?(t-h)/mDiff(NOWMK,g.by):0;
+      sub=(g.by?`Needs ${egp(need)}/month to hit ${label(g.by)}. `:"")+(at?`On your plan: ${label(at)}`+(g.by&&at>g.by?` <span class="neg">(${mDiff(g.by,at)} mo late)</span>`:g.by?` <span class="pos">(on time)</span>`:""):`Not reachable in 15 years at this pace`)}
+    return`<button class="row" data-goal="${g.id}" style="width:100%;display:block;background:none;border-left:none;border-right:none;border-bottom:none;text-align:start;font:inherit;color:inherit">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(g.name)}</b><span class="num">${egp(h)}${t?` <span class="mut">/ ${fmt(t)}</span>`:""}</span></div>
+      ${t?`<div class="bar"><i style="width:${Math.min(100,h/t*100)}%"></i></div>`:""}<div class="s" style="margin-top:4px">${sub}</div></button>`};
+  return`${header("Goals")}
+  <section class="hero"><div class="k">Net worth</div><div class="big num">${egp(nw)}</div>
+    <div class="pills"><div class="pill"><small>You own</small><b class="num">${egp(as)}</b></div><div class="pill"><small>You owe</small><b class="num">${egp(debt)}</b></div></div>
+    ${hv.length>1?`<div style="display:flex;align-items:flex-end;gap:6px;height:46px;margin-top:14px">${hv.map((v,i)=>`<div style="flex:1;text-align:center"><div style="height:${Math.max(3,Math.abs(v)/hm*34)}px;border-radius:4px;background:${v<0?"#E8838F":"#7FD1A8"}"></div><div style="font-size:.66rem;opacity:.7;margin-top:3px">${short(hist[i]).slice(0,3)}</div></div>`).join("")}</div>`:`<div class="note">Your net worth is saved each month so you can watch it grow.</div>`}
+  </section>
+  <div class="card"><h2>Your salary, split <small>${egp(p.inc)}</small></h2>
+    <div style="display:flex;height:14px;border-radius:7px;overflow:hidden;margin-top:4px"><i style="width:${pc(needs)}%;background:#5B6C8F"></i><i style="width:${pc(daily)}%;background:#E8A33D"></i><i style="flex:1;background:var(--green)"></i></div>
+    <div class="row"><span><i class="dot" style="background:#5B6C8F;display:inline-block"></i> Fixed bills & installments</span><span class="main"></span><b class="num">${pc(needs)}%</b><span class="num mut" style="width:96px;text-align:end">${egp(needs)}</span></div>
+    <div class="row"><span><i class="dot" style="background:#E8A33D;display:inline-block"></i> Daily spending</span><span class="main"></span><b class="num">${pc(daily)}%</b><span class="num mut" style="width:96px;text-align:end">${egp(daily)}</span></div>
+    <div class="row"><span><i class="dot" style="background:var(--green);display:inline-block"></i> Your future</span><span class="main"></span><b class="num pos">${pc(fut)}%</b><span class="num mut" style="width:96px;text-align:end">${egp(fut)}</span></div>
+    <p class="help">Aim for at least <b>20%</b> to your future (debt, saving, investing). ${pc(fut)>=20?"You're there: protect it.":"Lower a limit in Budget to get there."}</p>
+    ${w.changes.length?`<p class="help" style="margin-top:10px"><b>Coming up:</b> ${w.changes.slice(0,3).map(([m,f])=>`from ${label(m)}, ${egp(f)}/month is free`).join(" · ")}.</p>`:""}</div>
+  <div class="card"><h2>Where the future money goes</h2>
+    <ul class="ins">
+      <li><span>1</span><span><b>Credit card</b>: ${cardDebt<1?`<span class="pos">done ✓</span>`:`every free pound goes here until ${w.debtFree?label(w.debtFree):"…"}. Its interest beats any investment return.`}</span></li>
+      <li><span>2</span><span><b>Gameya</b>: ${egp((S.recurring.find(r=>r.cat==="jamiya")||{}).amt||0)}/month until it ends, then that money joins your goals.</span></li>
+      <li><span>3</span><span><b>Goals in order</b>: the first goal fills up, then the next. Tap a goal to change the order.</span></li>
+    </ul></div>
+  <div class="card"><h2>Goals</h2>${S.goals.map(gRow).join("")}
+    <button class="btn ghost wide" style="margin-top:12px" data-a="add-goal">Add a goal</button></div>
+  <div class="card"><h2>Investments <small>${egp(S.invest.reduce((a,x)=>a+(+x.value||0),0))}</small></h2>
+    ${S.invest.map(x=>`<button class="row" data-inv="${x.id}" style="width:100%;background:none;border-left:none;border-right:none;border-bottom:none;text-align:start;font:inherit;color:inherit"><div class="main"><div class="t">${esc(x.name)}</div><div class="s">${x.upd?"Value updated "+esc(x.upd):"Tap to enter its current value"}</div></div><span class="amt num">${egp(+x.value||0)}</span></button>`).join("")}
+    ${cardDebt>0?`<p class="help">While the credit card has a balance, keep what's in your investments but send new money to the card first.</p>`:""}
+    <button class="btn ghost wide" style="margin-top:12px" data-a="add-inv">Add investment</button></div>`}
 
 function vActivity(){
   let list=ofM(cur);
@@ -352,7 +416,7 @@ function vBudget(){
   return`${header("Budget")}${monthNav()}
   <section class="hero"><div class="k">${short(cur)} plan</div>
     <div class="pills" style="margin-top:8px"><div class="pill"><small>Expected income</small><b class="num">${egp(p.inc)}</b></div><div class="pill"><small>Spending limits</small><b class="num">${egp(p.L)}</b></div>
-    <div class="pill"><small>Gameya & fixed saving</small><b class="num">${egp(p.fixedSave)}</b></div><div class="pill"><small>${p.toDebt>0?"To debt each month":"To savings"}</small><b class="num">${egp(p.free)}</b></div></div>
+    <div class="pill"><small>Gameya payment</small><b class="num">${egp(p.fixedSave)}</b></div><div class="pill"><small>${p.toDebt>0?"To debt each month":"To savings"}</small><b class="num">${egp(p.free)}</b></div></div>
     <div class="note">${p.free<=0?"Limits are higher than income. Lower a limit to leave a surplus.":p.toDebt>0?"Transfer this to the debt as soon as salary arrives.":"Move this to savings as soon as salary arrives."}</div></section>
   <div class="card"><h2>Daily spending <small>${dl?dl+" days left":""}</small></h2>${daily.map(r).join("")||`<p class="help">None.</p>`}</div>
   <div class="card"><h2>Fixed costs</h2>${fixed.map(r).join("")}</div>
@@ -378,14 +442,14 @@ function review(mk){
   if(s.food>=6)next.push(`Cut delivery to ${Math.max(2,Math.floor(s.food/2))} orders a month.`);
   if(s.card>0)next.push("Remove the credit card from food and ride apps; pay cash or debit.");
   if(p.free>0)next.push(`Move ${egp(p.free)} to ${p.toDebt>0?"debt":"savings"} as soon as salary arrives.`);
-  const rate=s.inc>0?Math.round((s.debt+s.save+s.jam)/s.inc*100):0;
+  const rate=s.inc>0?Math.round((s.debt+s.save)/s.inc*100):0;
   return{s,pv,good:good.slice(0,4).map(x=>x[1]),bad:bad.slice(0,4).map(x=>x[1]),next:next.slice(0,3),rate,hasPrev}}
 function vReport(){
   const r=review(cur),s=r.s,pv=r.pv;const d=(a,b,inv)=>{if(!r.hasPrev||!b)return"";const x=a-b;if(Math.abs(x)<1)return"";const g=inv?x<0:x>0;return`<em class="${g?"pos":"neg"}">${x>0?"▲":"▼"} ${fmt(Math.abs(x))}</em>`};
   const cats=Object.entries(s.by).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);const mx=Math.max(1,...cats.map(([k,v])=>Math.max(v,pv.by[k]||0)));
   return`${header("Monthly report")}${monthNav()}
   <div class="stats"><div class="stat"><small>In</small><b class="num">${egp(s.inc)}</b> ${d(s.inc,pv.inc)}</div><div class="stat"><small>Out</small><b class="num">${egp(s.out)}</b> ${d(s.out,pv.out,1)}</div>
-    <div class="stat"><small>Debt paid & saved</small><b class="num">${egp(s.debt+s.save+s.jam)}</b></div><div class="stat"><small>Of income to your future</small><b class="num">${r.rate}%</b></div></div>
+    <div class="stat"><small>Debt paid & saved</small><b class="num">${egp(s.debt+s.save)}</b></div><div class="stat"><small>Of income to your future</small><b class="num">${r.rate}%</b></div></div>
   ${r.good.length?`<div class="card"><h2>Improved</h2><ul class="ins">${r.good.map(x=>`<li><span>✓</span><span>${x}</span></li>`).join("")}</ul></div>`:""}
   ${r.bad.length?`<div class="card"><h2>Needs attention</h2><ul class="ins">${r.bad.map(x=>`<li><span>!</span><span>${x}</span></li>`).join("")}</ul></div>`:""}
   ${r.next.length?`<div class="card"><h2>Next month</h2><ul class="ins">${r.next.map(x=>`<li><span>→</span><span>${x}</span></li>`).join("")}</ul></div>`:""}
@@ -399,9 +463,8 @@ function vSettings(){
     <p class="help" style="margin:0">Every time you open the app, new bank messages are read and recorded.</p>
     ${smsOn()?`<div class="line2"><button class="btn ghost" data-sync="30">30 days</button><button class="btn ghost" data-sync="90">90 days</button><button class="btn ghost" data-sync="365">1 year</button></div>`:`<button class="btn wide" style="margin-top:12px" data-a="ask-sms">Allow SMS access</button>`}</div>`:""}
   <div class="card"><h2>Adding bank messages by hand</h2><p class="help" style="margin:0">${NATIVE?"If a message wasn't picked up: ":""}in Messages, long-press a bank message, select the new ones, tap <b>Share</b> and pick <b>Mizaniyati</b>. Or copy them and paste from the + button.</p></div>
-  <div class="card"><h2>Income & goals</h2><div class="set">
-    <label for="st-income">Expected salary</label><input id="st-income" data-st="income" type="number" inputmode="numeric" value="${st.income}">
-    <label for="st-em">Savings target (emergency)</label><input id="st-em" data-st="emTarget" type="number" inputmode="numeric" value="${st.emTarget}"></div></div>
+  <div class="card"><h2>Income</h2><div class="set">
+    <label for="st-income">Expected salary</label><input id="st-income" data-st="income" type="number" inputmode="numeric" value="${st.income}"></div></div>
   <div class="card"><h2>Debts</h2>${S.debts.map(d=>`<div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><b>${esc(d.name)}</b><b class="num neg">${egp(debtBal(d))}</b></div>
     <div class="set" style="margin-top:8px"><label for="db-${d.id}">Balance from bank</label><input id="db-${d.id}" data-dbase="${d.id}" type="number" inputmode="numeric" placeholder="${Math.round(debtBal(d))}">
     <label for="dr-${d.id}">Monthly interest %</label><input id="dr-${d.id}" data-drate="${d.id}" type="number" step="0.01" inputmode="decimal" value="${+d.rate||""}" placeholder="from bank"></div>
@@ -434,16 +497,33 @@ function sheetHTML(){
     ${t.note&&ty==="out"?`<p class="help">Future transactions from "${esc(t.note)}" will be sorted the same way.</p>`:""}
     ${ty==="out"?`<label class="sw"><span>Paid with credit card</span><input type="checkbox" id="e-card" ${t.card?"checked":""}></label>`:""}
     <div class="line2"><button class="btn" data-a="close">Done</button><button class="btn ${sheet.arm?"red":"ghost"}" data-a="del-tx">${sheet.arm?"Sure? Delete":"Delete"}</button></div>`}
+  if(sheet&&sheet.goal){const g=S.goals.find(x=>x.id===sheet.goal);if(!g)return"";const i=S.goals.indexOf(g);
+    return`<div class="grab"></div><h3>${esc(g.name||"New goal")}</h3>
+    <div class="set"><label for="g-name">Name</label><input id="g-name" value="${esc(g.name)}" style="text-align:start">
+    <label for="g-t">Target amount</label><input id="g-t" type="number" inputmode="numeric" value="${+g.target||""}" placeholder="0">
+    <label for="g-by">Wanted by</label><input id="g-by" type="month" value="${esc(g.by||"")}" min="${NOWMK}">
+    <label for="g-h">Saved so far</label><input id="g-h" type="number" inputmode="numeric" value="${+g.have||""}" placeholder="0"></div>
+    <p class="help">Put money aside? Add it here and it's recorded as savings this month.</p>
+    <div class="line2" style="margin-top:8px"><input class="field" id="g-add" type="number" inputmode="numeric" placeholder="Amount" style="margin:0"><button class="btn ghost" data-a="goal-add">Add to goal</button></div>
+    <div class="line2">${i>0?`<button class="btn ghost" data-a="goal-up">Move up ↑</button>`:""}<button class="btn ${sheet.arm?"red":"ghost"}" data-a="goal-del">${sheet.arm?"Sure? Delete":"Delete"}</button></div>
+    <button class="btn wide" style="margin-top:12px" data-a="goal-save">Save</button>`}
+  if(sheet&&sheet.inv){const x=S.invest.find(y=>y.id===sheet.inv);if(!x)return"";
+    return`<div class="grab"></div><h3>${esc(x.name||"New investment")}</h3>
+    <div class="set"><label for="v-name">Name</label><input id="v-name" value="${esc(x.name)}" style="text-align:start">
+    <label for="v-val">Current value</label><input id="v-val" type="number" inputmode="numeric" value="${+x.value||""}" placeholder="0"></div>
+    <p class="help">Open ${esc(x.name||"the app")}, check your portfolio value and type it here once a month.</p>
+    <div class="line2" style="margin-top:8px"><input class="field" id="v-add" type="number" inputmode="numeric" placeholder="New money in" style="margin:0"><button class="btn ghost" data-a="inv-add">Add money</button></div>
+    <div class="line2"><button class="btn ${sheet.arm?"red":"ghost"}" data-a="inv-del">${sheet.arm?"Sure? Delete":"Delete"}</button><button class="btn" data-a="inv-save">Save</button></div>`}
   return""}
 function openSheet(s){sheet=s;drawSheet()}
 function drawSheet(){const ov=document.getElementById("ov");if(!sheet){ov.innerHTML="";return}ov.innerHTML=`<div class="shade" data-a="shade"><div class="sheet" role="dialog" aria-modal="true">${sheetHTML()}</div></div>`}
 function closeSheet(){sheet=null;draft=null;drawSheet();render()}
 
 /* ================= render ================= */
-const ICONS={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',activity:'<path d="M4 6h16M4 12h16M4 18h10"/>',budget:'<circle cx="12" cy="12" r="8"/><path d="M12 4v8l5.5 5.5"/>',report:'<path d="M5 20V10M12 20V4M19 20v-7"/>'};
-const TABS=[["home","Home"],["activity","Activity"],["budget","Budget"],["report","Report"]];
+const ICONS={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',activity:'<path d="M4 6h16M4 12h16M4 18h10"/>',budget:'<circle cx="12" cy="12" r="8"/><path d="M12 4v8l5.5 5.5"/>',report:'<path d="M5 20V10M12 20V4M19 20v-7"/>',goals:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.8" fill="currentColor"/>'};
+const TABS=[["home","Home"],["activity","Activity"],["budget","Budget"],["goals","Goals"],["report","Report"]];
 function render(){
-  const V={home:vHome,activity:vActivity,budget:vBudget,report:vReport,settings:vSettings};
+  const V={home:vHome,activity:vActivity,budget:vBudget,goals:vGoals,report:vReport,settings:vSettings};
   document.getElementById("app").innerHTML=V[tab]();
   document.getElementById("tabs").innerHTML=TABS.map(([k,n])=>`<button class="${tab===k?"on":""}" data-tab="${k}" ${tab===k?'aria-current="page"':""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>${n}</button>`).join("");
   document.getElementById("fab").style.display=tab==="settings"?"none":"";
@@ -453,7 +533,7 @@ function importMsg(r){if(!r)return"No bank messages found in that text.";return`
 
 /* ================= events ================= */
 document.addEventListener("click",ev=>{
-  const b=ev.target.closest("[data-a],[data-tab],[data-f],[data-tx],[data-rec],[data-ty],[data-dc],[data-ec],[data-rdel],[data-sync]");
+  const b=ev.target.closest("[data-a],[data-tab],[data-f],[data-tx],[data-rec],[data-ty],[data-dc],[data-ec],[data-rdel],[data-sync],[data-goal],[data-inv]");
   if(!b)return;const a=b.dataset.a,val=id=>{const e=document.getElementById(id);return e?e.value:""};
   if(a==="shade"&&ev.target!==b)return;
   if(b.dataset.tab){tab=b.dataset.tab;render();scrollTo(0,0);return}
@@ -465,6 +545,8 @@ document.addEventListener("click",ev=>{
   if(b.dataset.ec){const t=S.tx.find(x=>x.id===sheet.tx);if(t){const was=t.cat;t.cat=b.dataset.ec;const n=norm(t.note);
       if(n&&CATS[t.cat].t==="out"&&!t.rec&&!/transfer|debit|money in/i.test(t.note)){S.learn[n]=t.cat;let k=0;for(const x of S.tx)if(x.id!==t.id&&x.cat==="uncat"&&norm(x.note)===n){x.cat=t.cat;k++}if(k)toast(`Also sorted ${k} more from the same place`)}
       save();drawSheet()}return}
+  if(b.dataset.goal){openSheet({goal:b.dataset.goal});return}
+  if(b.dataset.inv){openSheet({inv:b.dataset.inv});return}
   if(b.dataset.sync){sync(Date.now()-(+b.dataset.sync)*864e5,false);render();return}
   if(b.dataset.rdel){S.recurring=S.recurring.filter(x=>x.id!==b.dataset.rdel);save();render();return}
   if(a==="shade"){closeSheet();return}
@@ -482,6 +564,19 @@ document.addEventListener("click",ev=>{
     if(!cat)cat=draft.type==="out"?(note?guess(note):"other"):"in_other";if(cat==="uncat")cat="other";
     const c=document.getElementById("d-card");addTx([{ts:cur===NOWMK?TODAY:cur+"-01",amt,cat,note,card:draft.type==="out"&&c&&c.checked}]);
     if(note&&CATS[cat].t==="out")S.learn[norm(note)]=cat;save();closeSheet();toast(`Saved ${egp(amt)} · ${CATS[cat].n}`)}
+  else if(a==="add-goal"){const g={id:"g-"+uid(),name:"",target:0,have:0,by:""};S.goals.push(g);save();openSheet({goal:g.id})}
+  else if(a==="add-inv"){const x={id:"i-"+uid(),name:"",value:0,upd:""};S.invest.push(x);save();openSheet({inv:x.id})}
+  else if(a&&a.startsWith("goal-")){const g=S.goals.find(x=>x.id===sheet.goal);if(!g)return;
+    const keep=()=>{g.name=val("g-name").trim()||g.name||"Goal";g.target=Math.max(0,+val("g-t")||0);g.by=val("g-by");g.have=Math.max(0,+val("g-h")||0)};
+    if(a==="goal-save"){keep();save();closeSheet()}
+    else if(a==="goal-add"){const v=+val("g-add");if(!(v>0)){toast("Enter the amount");return}keep();g.have+=v;addTx([{ts:TODAY,amt:v,cat:"save",note:g.name}]);save();drawSheet();toast(`Added ${egp(v)} to ${g.name}`)}
+    else if(a==="goal-up"){keep();const i=S.goals.indexOf(g);if(i>0){S.goals.splice(i,1);S.goals.splice(i-1,0,g)}save();drawSheet()}
+    else if(a==="goal-del"){if(!sheet.arm){keep();sheet.arm=true;drawSheet();return}S.goals=S.goals.filter(x=>x!==g);save();closeSheet()}}
+  else if(a&&a.startsWith("inv-")){const x=S.invest.find(y=>y.id===sheet.inv);if(!x)return;
+    const keep=()=>{x.name=val("v-name").trim()||x.name||"Investment";const v=val("v-val");if(v!==""&&+v!==+x.value){x.value=Math.max(0,+v);x.upd=TODAY}};
+    if(a==="inv-save"){keep();save();closeSheet()}
+    else if(a==="inv-add"){const v=+val("v-add");if(!(v>0)){toast("Enter the amount");return}keep();x.value=(+x.value||0)+v;x.upd=TODAY;addTx([{ts:TODAY,amt:v,cat:"invest",note:x.name}]);save();drawSheet();toast(`Added ${egp(v)} to ${x.name}`)}
+    else if(a==="inv-del"){if(!sheet.arm){keep();sheet.arm=true;drawSheet();return}S.invest=S.invest.filter(y=>y!==x);save();closeSheet()}}
   else if(a==="paste"){const r=importText(val("d-sms"));toast(importMsg(r));if(r)closeSheet()}
   else if(a==="add-rec"){const n=val("nr-name").trim(),v=+val("nr-amt"),c=val("nr-cat");if(!n||!(v>0)){toast("Enter a name and amount");return}S.recurring.push({id:"r-"+uid(),name:n,cat:c,amt:v});save();render()}
   else if(a==="exp"&&NATIVE){try{window.Android.shareText(JSON.stringify(S));S.settings.lastBackup=TODAY;save();render()}catch(e){toast("Couldn't share the backup")}}
