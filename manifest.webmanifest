@@ -1,8 +1,8 @@
 {
-  "name": "ميزانيتي",
-  "short_name": "ميزانيتي",
-  "lang": "ar",
-  "dir": "rtl",
+  "name": "Mizaniyati",
+  "short_name": "Mizaniyati",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
